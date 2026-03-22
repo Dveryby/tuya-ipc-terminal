@@ -478,18 +478,30 @@ func (s *RTSPServer) handleSetup(client *RTSPClient, request *RTSPRequest) {
 }
 
 func (s *RTSPServer) handlePlay(client *RTSPClient, request *RTSPRequest) {
-	// Validate session
-	sessionHeader := request.Headers["Session"]
-	if sessionHeader == "" || !strings.Contains(sessionHeader, client.session) {
+	if client.stream == nil {
 		sendRTSPResponse(client.conn, 454, "Session Not Found", nil, "")
 		return
 	}
 
+	select {
+		case err := <-client.stream.readyCh:
+			if err != nil {
+				sendRTSPResponse(client.conn, 500, "Stream Error", nil, "")
+				return
+			}
+		case <-time.After(5 * time.Second):
+			sendRTSPResponse(client.conn, 504, "Stream Timeout", nil, "")
+			return
+	}
+
 	headers := map[string]string{
-		"CSeq":     strconv.Itoa(request.CSeq),
-		"Session":  client.session,
-		"Range":    "npt=0.000-",
-		"RTP-Info": fmt.Sprintf("url=%s;seq=1;rtptime=0", request.URL),
+		"CSeq":    strconv.Itoa(request.CSeq),
+		"Session": client.session,
+		"Range":   "npt=0.000-",
+		"RTP-Info": fmt.Sprintf(
+			"url=%s;seq=1;rtptime=0",
+			request.URL,
+		),
 	}
 
 	sendRTSPResponse(client.conn, 200, "OK", headers, "")

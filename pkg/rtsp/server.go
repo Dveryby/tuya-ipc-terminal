@@ -67,6 +67,7 @@ type CameraStream struct {
 	// Reference to server for cleanup
 	server   *RTSPServer
 	streamId string
+	readyCh chan error
 }
 
 type ServerConfig struct {
@@ -454,6 +455,7 @@ func NewCameraStream(camera *storage.CameraInfo, resolution string, user *storag
 		shutdownDelay: 5 * time.Second,
 		server:        server,
 		streamId:      fmt.Sprintf("%s-%s", camera.DeviceID, resolution),
+		readyCh: make(chan error, 1),
 	}
 
 	stream.webrtcBridge = NewWebRTCBridge(camera, resolution, user, storageManager)
@@ -526,10 +528,13 @@ func (cs *CameraStream) startStream() {
 	core.Logger.Info().Msgf("Starting stream for camera: %s", cs.camera.DeviceName)
 
 	if err := cs.webrtcBridge.Start(); err != nil {
+		cs.readyCh <- err
 		core.Logger.Error().Err(err).Msg("Failed to start WebRTC bridge")
 		cs.stopStreamInternal()
 		return
 	}
+
+	cs.readyCh <- nil
 
 	cs.connecting = false
 	cs.active = true
