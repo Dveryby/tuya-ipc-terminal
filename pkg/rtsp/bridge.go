@@ -59,6 +59,7 @@ type WebRTCBridge struct {
 	OnVideoPacket func(packet *rtp.Packet)
 	OnAudioPacket func(packet *rtp.Packet)
 	OnError       func(error)
+	readyOnce sync.Once
 }
 
 func NewWebRTCBridge(camera *storage.CameraInfo, streamResolution string, user *storage.UserSession, storageManager *storage.StorageManager) *WebRTCBridge {
@@ -307,11 +308,6 @@ func (wb *WebRTCBridge) setupPeerConnection(webRTCConfig *tuya.WebRTCConfig) err
 
 		if state == pion.PeerConnectionStateConnected {
 			core.Logger.Info().Msgf("WebRTC connection established")
-
-			if !wb.isHEVC && wb.resolution == "hd" {
-				_ = wb.cameraClient.SendResolution(0)
-				wb.waiter.Done(nil)
-			}
 		}
 	})
 
@@ -323,9 +319,14 @@ func (wb *WebRTCBridge) setupPeerConnection(webRTCConfig *tuya.WebRTCConfig) err
 		if track.Kind() == pion.RTPCodecTypeVideo {
 			wb.videoTrack = track
 
+			wb.readyOnce.Do(func() {
+				wb.waiter.Done(nil)
+			})
+
 			if !wb.isHEVC {
 				go wb.handleVideoTrack(track)
 			}
+		}
 		} else if track.Kind() == pion.RTPCodecTypeAudio {
 			wb.audioTrack = track
 
