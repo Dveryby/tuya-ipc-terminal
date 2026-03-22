@@ -308,6 +308,10 @@ func (wb *WebRTCBridge) setupPeerConnection(webRTCConfig *tuya.WebRTCConfig) err
 
 		if state == pion.PeerConnectionStateConnected {
 			core.Logger.Info().Msgf("WebRTC connection established")
+
+			if !wb.isHEVC && wb.resolution == "hd" {
+				_ = wb.cameraClient.SendResolution(0)
+			}
 		}
 	})
 
@@ -326,7 +330,6 @@ func (wb *WebRTCBridge) setupPeerConnection(webRTCConfig *tuya.WebRTCConfig) err
 			if !wb.isHEVC {
 				go wb.handleVideoTrack(track)
 			}
-		}
 		} else if track.Kind() == pion.RTPCodecTypeAudio {
 			wb.audioTrack = track
 
